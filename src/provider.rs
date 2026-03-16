@@ -17,11 +17,7 @@ impl BoxIMProvider {
         let client = BoxIMClient::new(config, api.clone());
         let tools = BoxIMTools::new(api.clone());
 
-        BoxIMProvider {
-            api,
-            client,
-            tools,
-        }
+        BoxIMProvider { api, client, tools }
     }
 
     pub async fn connect(&self) -> Result<(), Box<dyn std::error::Error>> {
@@ -46,7 +42,7 @@ impl BoxIMProvider {
         }
         Ok(())
     }
-    
+
     pub async fn on_message<F>(&self, handler: F)
     where
         F: Fn(&Message) + Send + Sync + 'static,

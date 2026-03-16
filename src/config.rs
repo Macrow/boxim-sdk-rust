@@ -6,22 +6,22 @@ use std::path::Path;
 pub struct BoxIMConfig {
     #[serde(default)]
     pub enabled: bool,
-    
+
     // Connection config
     pub platform_url: String,
     pub username: String,
     pub password: String,
-    
+
     // WebSocket config
     #[serde(default)]
     pub ws_url: String,
-    
+
     // HTTP config
     #[serde(default = "default_timeout")]
     pub timeout: f64,
     #[serde(default = "default_max_retries")]
     pub max_retries: u32,
-    
+
     // WebSocket config
     #[serde(default = "default_reconnect_interval")]
     pub reconnect_interval: f64,
@@ -31,23 +31,37 @@ pub struct BoxIMConfig {
     pub auto_reconnect: bool,
     #[serde(default = "default_heartbeat_interval")]
     pub heartbeat_interval: f64,
-    
+
     #[serde(default)]
     pub debug: bool,
     #[serde(default = "default_log_level")]
     pub log_level: String,
-    
+
     #[serde(flatten)]
     pub extra: std::collections::HashMap<String, String>,
 }
 
-fn default_timeout() -> f64 { 30.0 }
-fn default_max_retries() -> u32 { 3 }
-fn default_reconnect_interval() -> f64 { 5.0 }
-fn default_max_reconnect_attempts() -> u32 { 5 }
-fn default_auto_reconnect() -> bool { true }
-fn default_heartbeat_interval() -> f64 { 30.0 }
-fn default_log_level() -> String { "INFO".to_string() }
+fn default_timeout() -> f64 {
+    30.0
+}
+fn default_max_retries() -> u32 {
+    3
+}
+fn default_reconnect_interval() -> f64 {
+    5.0
+}
+fn default_max_reconnect_attempts() -> u32 {
+    5
+}
+fn default_auto_reconnect() -> bool {
+    true
+}
+fn default_heartbeat_interval() -> f64 {
+    30.0
+}
+fn default_log_level() -> String {
+    "INFO".to_string()
+}
 
 impl BoxIMConfig {
     pub fn api_base_url(&self) -> String {
@@ -58,7 +72,7 @@ impl BoxIMConfig {
         if !self.ws_url.is_empty() {
             return self.ws_url.clone();
         }
-        
+
         let platform_url = self.platform_url.trim_end_matches('/');
         let ws_base = platform_url
             .replace("http://", "ws://")
@@ -72,7 +86,7 @@ pub struct ConfigLoader;
 impl ConfigLoader {
     pub fn load() -> Result<BoxIMConfig, ConfigError> {
         let env_prefix = "BOXIM";
-        
+
         let config_builder = Config::builder()
             // Default values
             .set_default("timeout", 30.0)?

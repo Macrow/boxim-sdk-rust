@@ -5,7 +5,7 @@ use log::{debug, error, info, warn};
 use serde_json::Value;
 use std::sync::Arc;
 use tokio::sync::{Mutex, RwLock};
-use tokio::time::{sleep, Duration};
+use tokio::time::{Duration, sleep};
 use tokio_tungstenite::{connect_async, tungstenite::protocol::Message as WsMessage};
 
 type MessageHandler = Box<dyn Fn(&Message) + Send + Sync>;
@@ -136,7 +136,10 @@ impl BoxIMClient {
                                 "accessToken": access_token
                             }
                         });
-                        if let Err(e) = write.send(WsMessage::Text(login_msg.to_string().into())).await {
+                        if let Err(e) = write
+                            .send(WsMessage::Text(login_msg.to_string().into()))
+                            .await
+                        {
                             error!("Failed to send login message: {}", e);
                             continue;
                         }
@@ -169,27 +172,45 @@ impl BoxIMClient {
                             match msg {
                                 Ok(WsMessage::Text(text)) => {
                                     if let Ok(data) = serde_json::from_str::<Value>(&text) {
-                                        let cmd = data.get("cmd").and_then(|c| c.as_i64());
+                                        // Try to parse cmd as i64 or string
+                                        let cmd = data.get("cmd").and_then(|c| {
+                                            c.as_i64().or_else(|| {
+                                                c.as_str().and_then(|s| s.parse::<i64>().ok())
+                                            })
+                                        });
+
                                         // cmd 3 (private) or 4 (group)
                                         if let Some(c) = cmd {
                                             if c == 3 || c == 4 {
                                                 if let Some(msg_data) = data.get("data") {
                                                     // Parse message
                                                     // Note: We need to adapt from_api_response or implement custom deserialization
-                                                    // Message struct expects specific fields. 
+                                                    // Message struct expects specific fields.
                                                     // Let's rely on serde to do its best
-                                                    if let Ok(mut message) = serde_json::from_value::<Message>(msg_data.clone()) {
-                                                        message.cmd = Some(c as i32);
-                                                        
-                                                        // Notify handlers
-                                                        let handlers = message_handlers.read().await;
-                                                        for handler in handlers.iter() {
-                                                            handler(&message);
+                                                    match serde_json::from_value::<Message>(msg_data.clone()) {
+                                                        Ok(mut message) => {
+                                                            message.cmd = Some(c as i32);
+
+                                                            // Notify handlers
+                                                            let handlers = message_handlers.read().await;
+                                                            for handler in handlers.iter() {
+                                                                handler(&message);
+                                                            }
+                                                        }
+                                                        Err(e) => {
+                                                            error!("Failed to deserialize BoxIM message: {}. Data: {:?}", e, msg_data);
                                                         }
                                                     }
+                                                } else {
+                                                    warn!("BoxIM message missing 'data' field: {:?}", data);
                                                 }
                                             }
+                                        } else {
+                                            // Optional: log other commands at debug
+                                            debug!("Ignored BoxIM command: {:?}", cmd);
                                         }
+                                    } else {
+                                        error!("Failed to parse BoxIM WebSocket message as JSON: {}", text);
                                     }
                                 }
                                 Ok(WsMessage::Close(_)) => {
@@ -205,7 +226,7 @@ impl BoxIMClient {
                         }
 
                         heartbeat_handle.abort();
-                        
+
                         // Trigger disconnect handlers
                         {
                             let handlers = disconnect_handlers.read().await;
@@ -233,9 +254,9 @@ impl BoxIMClient {
                 let backoff = u64::min(2u64.pow(reconnect_count), 30);
                 info!("Reconnecting in {} seconds...", backoff);
                 sleep(Duration::from_secs(backoff)).await;
-                
+
                 // Try refresh token
-                 {
+                {
                     let mut api_guard = api.lock().await;
                     if let Err(e) = api_guard.login().await {
                         error!("Relogin failed during reconnect: {}", e);

@@ -1,5 +1,5 @@
 use crate::models::{BotProfile, ConnectionConfig, Group, Message};
-use base64::{engine::general_purpose, Engine as _};
+use base64::{Engine as _, engine::general_purpose};
 use log::{info, warn};
 use reqwest::{Client, StatusCode};
 use serde::{Deserialize, Serialize};
@@ -40,11 +40,6 @@ struct LoginResponse {
     access_token: String,
     #[serde(rename = "refreshToken")]
     refresh_token: String,
-}
-
-#[derive(Deserialize)]
-struct ListResponse<T> {
-    records: Vec<T>,
 }
 
 #[derive(Serialize)]
@@ -117,7 +112,9 @@ impl BoxIMAPI {
         if status.is_success() {
             let api_resp: ApiResponse<R> = response.json().await?;
             if api_resp.code == 200 {
-                Ok(api_resp.data.ok_or_else(|| BoxIMAPIError::Other("No data".to_string()))?)
+                Ok(api_resp
+                    .data
+                    .ok_or_else(|| BoxIMAPIError::Other("No data".to_string()))?)
             } else {
                 Err(BoxIMAPIError::ApiError {
                     code: api_resp.code,
@@ -128,18 +125,21 @@ impl BoxIMAPI {
             warn!("Token expired, refreshing...");
             self.login().await?;
             // Recursive call with incremented retry count
-            // Note: In Rust async recursion needs boxing or `async-recursion` crate. 
+            // Note: In Rust async recursion needs boxing or `async-recursion` crate.
             // For simplicity, we'll just do one level of retry manually here or rely on the caller loop.
             // But since I cannot easily do async recursion without crate, I will just fail here and let the caller handle it or implement a loop.
             // Actually, let's implement a simple loop inside this function is hard because of mut self borrowing.
             // I will use a simple "if retry" block.
-             Err(BoxIMAPIError::StatusError(status, "Unauthorized".to_string()))
+            Err(BoxIMAPIError::StatusError(
+                status,
+                "Unauthorized".to_string(),
+            ))
         } else {
-             let text = response.text().await.unwrap_or_default();
-             Err(BoxIMAPIError::StatusError(status, text))
+            let text = response.text().await.unwrap_or_default();
+            Err(BoxIMAPIError::StatusError(status, text))
         }
     }
-    
+
     // Wrapper for request with retry logic for 401
     async fn request_with_retry<T, R>(
         &mut self,
@@ -153,11 +153,15 @@ impl BoxIMAPI {
         T: Serialize + ?Sized,
         R: serde::de::DeserializeOwned,
     {
-        match self.request(method.clone(), endpoint, body, params, require_auth, 0).await {
+        match self
+            .request(method.clone(), endpoint, body, params, require_auth, 0)
+            .await
+        {
             Ok(r) => Ok(r),
             Err(BoxIMAPIError::StatusError(StatusCode::UNAUTHORIZED, _)) if require_auth => {
                 self.login().await?;
-                self.request(method, endpoint, body, params, require_auth, 1).await
+                self.request(method, endpoint, body, params, require_auth, 1)
+                    .await
             }
             Err(e) => Err(e),
         }
@@ -173,12 +177,9 @@ impl BoxIMAPI {
         });
 
         info!("Login request to {}", url);
-        
-        let response = self.client.post(&url)
-            .json(&body)
-            .send()
-            .await?;
-            
+
+        let response = self.client.post(&url).json(&body).send().await?;
+
         let status = response.status();
         if status.is_success() {
             let api_resp: ApiResponse<LoginResponse> = response.json().await?;
@@ -186,22 +187,24 @@ impl BoxIMAPI {
                 if let Some(data) = api_resp.data {
                     self.access_token = Some(data.access_token.clone());
                     self.refresh_token = Some(data.refresh_token);
-                    
+
                     // Decode JWT
                     if let Some(claims) = self.decode_jwt(&data.access_token) {
-                         if let Some(uid) = claims.get("userId").and_then(|v| v.as_i64()) {
+                        if let Some(uid) = claims.get("userId").and_then(|v| v.as_i64()) {
                             self.user_id = Some(uid);
                         } else if let Some(info_str) = claims.get("info").and_then(|v| v.as_str()) {
-                             if let Ok(info) = serde_json::from_str::<Value>(info_str) {
-                                 self.user_id = info.get("userId").and_then(|v| v.as_i64());
-                             }
+                            if let Ok(info) = serde_json::from_str::<Value>(info_str) {
+                                self.user_id = info.get("userId").and_then(|v| v.as_i64());
+                            }
                         }
                     }
-                    
+
                     info!("Login successful, user_id: {:?}", self.user_id);
                     Ok(())
                 } else {
-                    Err(BoxIMAPIError::Other("Login response missing data".to_string()))
+                    Err(BoxIMAPIError::Other(
+                        "Login response missing data".to_string(),
+                    ))
                 }
             } else {
                 Err(BoxIMAPIError::ApiError {
@@ -210,8 +213,8 @@ impl BoxIMAPI {
                 })
             }
         } else {
-             let text = response.text().await.unwrap_or_default();
-             Err(BoxIMAPIError::StatusError(status, text))
+            let text = response.text().await.unwrap_or_default();
+            Err(BoxIMAPIError::StatusError(status, text))
         }
     }
 
@@ -225,22 +228,25 @@ impl BoxIMAPI {
         serde_json::from_slice(&decoded).ok()
     }
 
-    pub async fn get_user_list(&mut self, page: i32, size: i32) -> Result<Vec<BotProfile>, BoxIMAPIError> {
+    pub async fn get_user_list(
+        &mut self,
+        page: i32,
+        size: i32,
+    ) -> Result<Vec<BotProfile>, BoxIMAPIError> {
         let endpoint = "/api/user/list";
         let page_str = page.to_string();
         let size_str = size.to_string();
-        let params = vec![
-            ("current", page_str.as_str()),
-            ("size", size_str.as_str()),
-        ];
-        
-        let resp: Value = self.request_with_retry(
-            reqwest::Method::GET,
-            endpoint,
-            None::<&()>,
-            Some(&params),
-            true
-        ).await?;
+        let params = vec![("current", page_str.as_str()), ("size", size_str.as_str())];
+
+        let resp: Value = self
+            .request_with_retry(
+                reqwest::Method::GET,
+                endpoint,
+                None::<&()>,
+                Some(&params),
+                true,
+            )
+            .await?;
 
         let mut bots = Vec::new();
         if let Some(records) = resp.get("records").and_then(|r| r.as_array()) {
@@ -248,8 +254,8 @@ impl BoxIMAPI {
                 // Manually map to handle flexible fields if needed, or just use serde
                 if let Ok(mut profile) = serde_json::from_value::<BotProfile>(r.clone()) {
                     if !profile.introduction.is_empty() {
-                         profile.parse_capabilities();
-                         bots.push(profile);
+                        profile.parse_capabilities();
+                        bots.push(profile);
                     }
                 }
             }
@@ -260,26 +266,39 @@ impl BoxIMAPI {
     pub async fn search_users(&mut self, keyword: &str) -> Result<Vec<BotProfile>, BoxIMAPIError> {
         let all_users = self.get_user_list(1, 1000).await?;
         let keyword_lower = keyword.to_lowercase();
-        
-        Ok(all_users.into_iter().filter(|u| {
-            u.username.to_lowercase().contains(&keyword_lower) ||
-            u.nickname.to_lowercase().contains(&keyword_lower) ||
-            u.introduction.to_lowercase().contains(&keyword_lower)
-        }).collect())
+
+        Ok(all_users
+            .into_iter()
+            .filter(|u| {
+                u.username.to_lowercase().contains(&keyword_lower)
+                    || u.nickname.to_lowercase().contains(&keyword_lower)
+                    || u.introduction.to_lowercase().contains(&keyword_lower)
+            })
+            .collect())
     }
 
-    pub async fn create_group(&mut self, name: &str, notice: &str, invite_ids: Option<Vec<i64>>) -> Result<Group, BoxIMAPIError> {
+    pub async fn create_group(
+        &mut self,
+        name: &str,
+        notice: &str,
+        invite_ids: Option<Vec<i64>>,
+    ) -> Result<Group, BoxIMAPIError> {
         let endpoint = "/api/group/create";
         let body = serde_json::json!({
             "name": name,
             "notice": notice,
             "inviteIds": invite_ids.unwrap_or_default()
         });
-        
-        self.request_with_retry(reqwest::Method::POST, endpoint, Some(&body), None, true).await
+
+        self.request_with_retry(reqwest::Method::POST, endpoint, Some(&body), None, true)
+            .await
     }
-    
-    pub async fn send_private_message(&mut self, recv_id: i64, content: &str) -> Result<(), BoxIMAPIError> {
+
+    pub async fn send_private_message(
+        &mut self,
+        recv_id: i64,
+        content: &str,
+    ) -> Result<(), BoxIMAPIError> {
         let endpoint = "/api/message/private/send";
         let body = SendMessageRequest {
             tmp_id: self.generate_tmp_id(),
@@ -289,15 +308,22 @@ impl BoxIMAPI {
             group_id: None,
             at_user_ids: None,
         };
-        
+
         // The API returns void/null on success usually, or some data we ignore
-        let _: Value = self.request_with_retry(reqwest::Method::POST, endpoint, Some(&body), None, true).await?;
+        let _: Value = self
+            .request_with_retry(reqwest::Method::POST, endpoint, Some(&body), None, true)
+            .await?;
         Ok(())
     }
 
-    pub async fn send_group_message(&mut self, group_id: i64, content: &str, at_user_ids: Option<Vec<i64>>) -> Result<(), BoxIMAPIError> {
+    pub async fn send_group_message(
+        &mut self,
+        group_id: i64,
+        content: &str,
+        at_user_ids: Option<Vec<i64>>,
+    ) -> Result<(), BoxIMAPIError> {
         let endpoint = "/api/message/group/send";
-         let body = SendMessageRequest {
+        let body = SendMessageRequest {
             tmp_id: self.generate_tmp_id(),
             content: content.to_string(),
             msg_type: 0,
@@ -305,33 +331,45 @@ impl BoxIMAPI {
             group_id: Some(group_id),
             at_user_ids,
         };
-        let _: Value = self.request_with_retry(reqwest::Method::POST, endpoint, Some(&body), None, true).await?;
+        let _: Value = self
+            .request_with_retry(reqwest::Method::POST, endpoint, Some(&body), None, true)
+            .await?;
         Ok(())
     }
-    
-    pub async fn get_group_messages(&mut self, group_id: i64, page: i32, size: i32) -> Result<Vec<Message>, BoxIMAPIError> {
+
+    pub async fn get_group_messages(
+        &mut self,
+        group_id: i64,
+        page: i32,
+        size: i32,
+    ) -> Result<Vec<Message>, BoxIMAPIError> {
         let endpoint = "/api/message/group/list";
         let body = serde_json::json!({
             "groupId": group_id,
             "current": page,
             "size": size
         });
-        
-        let resp: Value = self.request_with_retry(reqwest::Method::POST, endpoint, Some(&body), None, true).await?;
-        
+
+        let resp: Value = self
+            .request_with_retry(reqwest::Method::POST, endpoint, Some(&body), None, true)
+            .await?;
+
         let mut messages = Vec::new();
         if let Some(records) = resp.get("records").and_then(|r| r.as_array()) {
             for r in records {
-                 if let Ok(msg) = serde_json::from_value::<Message>(r.clone()) {
-                     messages.push(msg);
-                 }
+                if let Ok(msg) = serde_json::from_value::<Message>(r.clone()) {
+                    messages.push(msg);
+                }
             }
         }
         Ok(messages)
     }
 
     fn generate_tmp_id(&self) -> String {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis();
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis();
         now.to_string()
     }
 }

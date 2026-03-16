@@ -1,9 +1,35 @@
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Deserializer};
 use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+fn deserialize_string_or_number<'de, D>(deserializer: D) -> Result<i64, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let v = serde_json::Value::deserialize(deserializer)?;
+    match v {
+        serde_json::Value::Number(n) => n.as_i64().ok_or_else(|| serde::de::Error::custom("Invalid number")),
+        serde_json::Value::String(s) => s.parse::<i64>().map_err(serde::de::Error::custom),
+        _ => Err(serde::de::Error::custom("Expected number or string")),
+    }
+}
+
+fn deserialize_option_string_or_number<'de, D>(deserializer: D) -> Result<Option<i64>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let v = serde_json::Value::deserialize(deserializer)?;
+    match v {
+        serde_json::Value::Number(n) => Ok(n.as_i64()),
+        serde_json::Value::String(s) => Ok(s.parse::<i64>().ok()),
+        serde_json::Value::Null => Ok(None),
+        _ => Ok(None),
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[repr(u8)]
+#[serde(from = "u8")]
 pub enum MessageType {
     Text = 0,
     Image = 1,
@@ -17,7 +43,7 @@ pub enum MessageType {
     Receipt = 12,
     TipTime = 20,
     TipText = 21,
-    
+
     Unknown = 99,
 }
 
@@ -69,7 +95,13 @@ pub struct BotProfile {
 }
 
 impl BotProfile {
-    pub fn new(user_id: i64, username: String, nickname: String, introduction: String, avatar: String) -> Self {
+    pub fn new(
+        user_id: i64,
+        username: String,
+        nickname: String,
+        introduction: String,
+        avatar: String,
+    ) -> Self {
         let mut profile = BotProfile {
             user_id,
             username,
@@ -106,9 +138,9 @@ impl BotProfile {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Message {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_option_string_or_number")]
     pub id: Option<i64>,
-    #[serde(rename = "senderId", alias = "sendId", default)]
+    #[serde(rename = "senderId", alias = "sendId", default, deserialize_with = "deserialize_string_or_number")]
     pub sender_id: i64,
     #[serde(rename = "senderName", alias = "sendNickName", default)]
     pub sender_name: String,
@@ -116,11 +148,16 @@ pub struct Message {
     pub content: String,
     #[serde(rename = "type", default = "default_message_type")]
     pub msg_type: MessageType,
-    #[serde(rename = "groupId", default)]
+    #[serde(rename = "groupId", default, deserialize_with = "deserialize_option_string_or_number")]
     pub group_id: Option<i64>,
-    #[serde(rename = "recvId", default)]
+    #[serde(rename = "recvId", default, deserialize_with = "deserialize_option_string_or_number")]
     pub recv_id: Option<i64>,
-    #[serde(rename = "sendTime", alias = "createTime", default = "current_timestamp")]
+    #[serde(
+        rename = "sendTime",
+        alias = "createTime",
+        default = "current_timestamp",
+        deserialize_with = "deserialize_string_or_number"
+    )]
     pub timestamp: i64,
     #[serde(rename = "atUserIds", default)]
     pub at_user_ids: Vec<i64>,
@@ -201,10 +238,18 @@ pub struct ConnectionConfig {
     pub max_reconnect_attempts: u32,
 }
 
-fn default_timeout() -> f64 { 30.0 }
-fn default_max_retries() -> u32 { 3 }
-fn default_reconnect_interval() -> f64 { 5.0 }
-fn default_max_reconnect_attempts() -> u32 { 5 }
+fn default_timeout() -> f64 {
+    30.0
+}
+fn default_max_retries() -> u32 {
+    3
+}
+fn default_reconnect_interval() -> f64 {
+    5.0
+}
+fn default_max_reconnect_attempts() -> u32 {
+    5
+}
 
 impl ConnectionConfig {
     pub fn validate(&mut self) {
