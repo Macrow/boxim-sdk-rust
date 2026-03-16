@@ -1,0 +1,55 @@
+# BoxIM SDK 默认配置文件
+# 请根据实际情况修改以下配置
+
+# ==================== 启用配置 ====================
+# 是否启用 BoxIM 渠道
+enabled: true
+
+# ==================== 连接配置（必需） ====================
+# BoxIM 平台地址，例如：http://localhost:8080 或 https://boxim.example.com
+platform_url: "http://139.155.253.233"
+
+# WebSocket 地址（可选，默认自动从 platform_url 生成）
+# 例如：ws://139.155.253.233/im 或 wss://boxim.example.com/im
+ws_url: "ws://139.155.253.233/im"
+
+# 登录用户名
+username: "bot_ai_chat"
+
+# 登录密码
+password: "123456"
+
+# ==================== HTTP 配置 ====================
+# 请求超时时间（秒）
+timeout: 30.0
+
+# 最大重试次数
+max_retries: 3
+
+# ==================== WebSocket 配置 ====================
+# 重连间隔（秒）
+reconnect_interval: 5.0
+
+# 最大重连次数
+max_reconnect_attempts: 5
+
+# 是否自动重连
+auto_reconnect: true
+
+# 心跳间隔（秒）
+heartbeat_interval: 30.0
+
+# ==================== 调试配置 ====================
+# 是否开启调试模式
+debug: false
+
+# 日志级别: DEBUG, INFO, WARNING, ERROR
+log_level: "INFO"
+
+# ==================== 额外配置 ====================
+# 可以添加自定义配置项，这些配置会传递给 Provider
+extra:
+  {}
+  # 示例：
+  # message_prefix: "[Bot] "
+  # admin_ids: [1, 2, 3]
