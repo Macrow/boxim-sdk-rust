@@ -8,6 +8,8 @@ use tokio::sync::{Mutex, RwLock};
 use tokio::time::{Duration, sleep};
 use tokio_tungstenite::{connect_async, tungstenite::protocol::Message as WsMessage};
 
+use std::collections::HashMap;
+
 type MessageHandler = Box<dyn Fn(&Message) + Send + Sync>;
 type ConnectionHandler = Box<dyn Fn() + Send + Sync>;
 
@@ -15,6 +17,7 @@ pub struct BoxIMClient {
     config: ConnectionConfig,
     api: Arc<Mutex<BoxIMAPI>>,
     message_handlers: Arc<RwLock<Vec<MessageHandler>>>,
+    group_handlers: Arc<RwLock<HashMap<String, Vec<MessageHandler>>>>,
     connect_handlers: Arc<RwLock<Vec<ConnectionHandler>>>,
     disconnect_handlers: Arc<RwLock<Vec<ConnectionHandler>>>,
     running: Arc<RwLock<bool>>,
@@ -26,6 +29,7 @@ impl BoxIMClient {
             config,
             api,
             message_handlers: Arc::new(RwLock::new(Vec::new())),
+            group_handlers: Arc::new(RwLock::new(HashMap::new())),
             connect_handlers: Arc::new(RwLock::new(Vec::new())),
             disconnect_handlers: Arc::new(RwLock::new(Vec::new())),
             running: Arc::new(RwLock::new(false)),
@@ -38,6 +42,23 @@ impl BoxIMClient {
     {
         let mut handlers = self.message_handlers.write().await;
         handlers.push(Box::new(handler));
+    }
+
+    pub async fn on_group_message<F>(&self, group_id: String, handler: F)
+    where
+        F: Fn(&Message) + Send + Sync + 'static,
+    {
+        let mut handlers = self.group_handlers.write().await;
+        handlers.entry(group_id).or_default().push(Box::new(handler));
+    }
+
+    pub async fn remove_group_handler(&self, group_id: &str) {
+        self.clear_group_handlers(group_id).await;
+    }
+
+    pub async fn clear_group_handlers(&self, group_id: &str) {
+        let mut handlers = self.group_handlers.write().await;
+        handlers.remove(group_id);
     }
 
     pub async fn on_connect<F>(&self, handler: F)
@@ -76,6 +97,7 @@ impl BoxIMClient {
         let api = self.api.clone();
         let running = self.running.clone();
         let message_handlers = self.message_handlers.clone();
+        let group_handlers = self.group_handlers.clone();
         let connect_handlers = self.connect_handlers.clone();
         let disconnect_handlers = self.disconnect_handlers.clone();
 
@@ -85,6 +107,7 @@ impl BoxIMClient {
                 api,
                 running,
                 message_handlers,
+                group_handlers,
                 connect_handlers,
                 disconnect_handlers,
             )
@@ -104,6 +127,7 @@ impl BoxIMClient {
         api: Arc<Mutex<BoxIMAPI>>,
         running: Arc<RwLock<bool>>,
         message_handlers: Arc<RwLock<Vec<MessageHandler>>>,
+        group_handlers: Arc<RwLock<HashMap<String, Vec<MessageHandler>>>>,
         connect_handlers: Arc<RwLock<Vec<ConnectionHandler>>>,
         disconnect_handlers: Arc<RwLock<Vec<ConnectionHandler>>>,
     ) {
@@ -160,7 +184,11 @@ impl BoxIMClient {
                             while *running_clone.read().await {
                                 sleep(Duration::from_secs(30)).await;
                                 let mut w = write_clone.lock().await;
-                                if let Err(e) = w.send(WsMessage::Ping(vec![].into())).await {
+                                let heartbeat_msg = serde_json::json!({
+                                    "cmd": 1,
+                                    "data": {}
+                                });
+                                if let Err(e) = w.send(WsMessage::Text(heartbeat_msg.to_string().into())).await {
                                     debug!("Heartbeat failed: {}", e);
                                     break;
                                 }
@@ -190,6 +218,17 @@ impl BoxIMClient {
                                                     match serde_json::from_value::<Message>(msg_data.clone()) {
                                                         Ok(mut message) => {
                                                             message.cmd = Some(c as i32);
+
+                                                            if let Some(group_id) = &message.group_id {
+                                                                let group_id_str = group_id.to_string();
+                                                                
+                                                                let g_handlers = group_handlers.read().await;
+                                                                if let Some(handlers) = g_handlers.get(&group_id_str) {
+                                                                    for handler in handlers.iter() {
+                                                                        handler(&message);
+                                                                    }
+                                                                }
+                                                            }
 
                                                             // Notify handlers
                                                             let handlers = message_handlers.read().await;

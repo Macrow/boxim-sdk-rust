@@ -116,6 +116,14 @@ impl BoxIMAPI {
                     .data
                     .ok_or_else(|| BoxIMAPIError::Other("No data".to_string()))?)
             } else {
+                if (api_resp.message.contains("未登录") || api_resp.code == 401) && retry_count < self.config.max_retries {
+                    warn!("Token expired or not logged in, refreshing...");
+                    self.login().await?;
+                    return Err(BoxIMAPIError::StatusError(
+                        StatusCode::UNAUTHORIZED,
+                        "Unauthorized".to_string(),
+                    ));
+                }
                 Err(BoxIMAPIError::ApiError {
                     code: api_resp.code,
                     message: api_resp.message,
@@ -124,12 +132,6 @@ impl BoxIMAPI {
         } else if status == StatusCode::UNAUTHORIZED && retry_count < self.config.max_retries {
             warn!("Token expired, refreshing...");
             self.login().await?;
-            // Recursive call with incremented retry count
-            // Note: In Rust async recursion needs boxing or `async-recursion` crate.
-            // For simplicity, we'll just do one level of retry manually here or rely on the caller loop.
-            // But since I cannot easily do async recursion without crate, I will just fail here and let the caller handle it or implement a loop.
-            // Actually, let's implement a simple loop inside this function is hard because of mut self borrowing.
-            // I will use a simple "if retry" block.
             Err(BoxIMAPIError::StatusError(
                 status,
                 "Unauthorized".to_string(),

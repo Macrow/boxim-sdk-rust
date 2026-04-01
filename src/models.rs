@@ -1,4 +1,4 @@
-use serde::{Deserialize, Serialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -8,7 +8,9 @@ where
 {
     let v = serde_json::Value::deserialize(deserializer)?;
     match v {
-        serde_json::Value::Number(n) => n.as_i64().ok_or_else(|| serde::de::Error::custom("Invalid number")),
+        serde_json::Value::Number(n) => n
+            .as_i64()
+            .ok_or_else(|| serde::de::Error::custom("Invalid number")),
         serde_json::Value::String(s) => s.parse::<i64>().map_err(serde::de::Error::custom),
         _ => Err(serde::de::Error::custom("Expected number or string")),
     }
@@ -140,7 +142,12 @@ impl BotProfile {
 pub struct Message {
     #[serde(default, deserialize_with = "deserialize_option_string_or_number")]
     pub id: Option<i64>,
-    #[serde(rename = "senderId", alias = "sendId", default, deserialize_with = "deserialize_string_or_number")]
+    #[serde(
+        rename = "senderId",
+        alias = "sendId",
+        default,
+        deserialize_with = "deserialize_string_or_number"
+    )]
     pub sender_id: i64,
     #[serde(rename = "senderName", alias = "sendNickName", default)]
     pub sender_name: String,
@@ -148,9 +155,17 @@ pub struct Message {
     pub content: String,
     #[serde(rename = "type", default = "default_message_type")]
     pub msg_type: MessageType,
-    #[serde(rename = "groupId", default, deserialize_with = "deserialize_option_string_or_number")]
+    #[serde(
+        rename = "groupId",
+        default,
+        deserialize_with = "deserialize_option_string_or_number"
+    )]
     pub group_id: Option<i64>,
-    #[serde(rename = "recvId", default, deserialize_with = "deserialize_option_string_or_number")]
+    #[serde(
+        rename = "recvId",
+        default,
+        deserialize_with = "deserialize_option_string_or_number"
+    )]
     pub recv_id: Option<i64>,
     #[serde(
         rename = "sendTime",
@@ -224,6 +239,31 @@ pub struct CollaborationSession {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CollaborationConfig {
+    #[serde(default = "default_wait_timeout")]
+    pub wait_timeout: u64,
+    #[serde(default = "default_max_bots")]
+    pub max_bots: u32,
+}
+
+fn default_wait_timeout() -> u64 {
+    120
+}
+
+fn default_max_bots() -> u32 {
+    3
+}
+
+impl Default for CollaborationConfig {
+    fn default() -> Self {
+        Self {
+            wait_timeout: default_wait_timeout(),
+            max_bots: default_max_bots(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConnectionConfig {
     pub platform_url: String,
     pub username: String,
@@ -236,6 +276,8 @@ pub struct ConnectionConfig {
     pub reconnect_interval: f64,
     #[serde(default = "default_max_reconnect_attempts")]
     pub max_reconnect_attempts: u32,
+    #[serde(default)]
+    pub collaboration: CollaborationConfig,
 }
 
 fn default_timeout() -> f64 {
