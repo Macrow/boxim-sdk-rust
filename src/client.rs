@@ -140,11 +140,7 @@ impl BoxIMClient {
             };
 
             if let Some(access_token) = token {
-                let ws_url = config
-                    .platform_url
-                    .replace("http://", "ws://")
-                    .replace("https://", "wss://")
-                    + "/im";
+                let ws_url = config.ws_base_url();
 
                 info!("Connecting to WebSocket: {}", ws_url);
                 match connect_async(&ws_url).await {

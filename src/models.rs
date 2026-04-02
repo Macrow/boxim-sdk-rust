@@ -268,6 +268,8 @@ pub struct ConnectionConfig {
     pub platform_url: String,
     pub username: String,
     pub password: String,
+    #[serde(default)]
+    pub ws_url: String,
     #[serde(default = "default_timeout")]
     pub timeout: f64,
     #[serde(default = "default_max_retries")]
@@ -301,5 +303,20 @@ impl ConnectionConfig {
         if self.platform_url.ends_with('/') {
             self.platform_url.pop();
         }
+        if !self.ws_url.is_empty() && self.ws_url.ends_with('/') {
+            self.ws_url.pop();
+        }
+    }
+
+    pub fn ws_base_url(&self) -> String {
+        if !self.ws_url.is_empty() {
+            return self.ws_url.clone();
+        }
+
+        let mut ws_url = self.platform_url.replace("http://", "ws://");
+        if ws_url.starts_with("https://") {
+            ws_url = ws_url.replace("https://", "wss://");
+        }
+        format!("{}/im", ws_url)
     }
 }
