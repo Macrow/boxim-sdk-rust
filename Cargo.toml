@@ -2,6 +2,13 @@
 name = "boxim-sdk-rust"
 version = "0.1.0"
 edition = "2024"
+authors = ["Macrow <Macrow_wh@163.com>"]
+description = "A Rust SDK for BoxIM platform with WebSocket and REST API support"
+license = "MIT"
+repository = "https://github.com/Macrow/boxim-sdk-rust"
+keywords = ["boxim", "im", "websocket", "messaging"]
+categories = ["network-programming", "api-bindings"]
+readme = "README.md"
 
 [dependencies]
 base64 = "0.22.1"
